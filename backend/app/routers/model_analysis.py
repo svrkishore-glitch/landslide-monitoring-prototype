@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 import re
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -10,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/model", tags=["experimental model"])
-LLAMA_SERVER = "http://127.0.0.1:8080"
+LLAMA_SERVER = os.getenv("LLAMA_SERVER_URL", "http://127.0.0.1:8080")
 MODEL_ID = "Sciamlab/LFM2.5-VL-450M-landslide-GGUF"
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
 DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$")
@@ -71,7 +72,7 @@ def model_status():
 @router.post("/analyze")
 def analyze_scene(payload: AnalysisRequest):
     """Forward seven Sentinel-2 layer images to the user-run local model server."""
-    image_fields = payload.images.dict()
+    image_fields = payload.images.model_dump()
     images = {name: _checked_image(value) for name, value in image_fields.items()}
 
     prompt = (

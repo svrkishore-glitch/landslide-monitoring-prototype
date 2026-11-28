@@ -43,7 +43,7 @@ export default function ModelAnalysisPanel() {
     try {
       setServer(await fetchModelStatus())
     } catch {
-      setServerError('Could not check the local model server.')
+      setServerError('Backend or local model server is unavailable. Start FastAPI (port 8001) and the optional llama.cpp server (port 8080).')
     } finally {
       setCheckingServer(false)
     }
@@ -56,7 +56,7 @@ export default function ModelAnalysisPanel() {
         if (!cancelled) setServer(status)
       })
       .catch(() => {
-        if (!cancelled) setServerError('Could not check the local model server.')
+        if (!cancelled) setServerError('Backend or local model server is unavailable. Start FastAPI (port 8001) and the optional llama.cpp server (port 8080).')
       })
       .finally(() => {
         if (!cancelled) setCheckingServer(false)

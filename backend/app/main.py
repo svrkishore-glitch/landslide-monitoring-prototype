@@ -42,6 +42,38 @@ REGIONS = [
 ]
 
 
+def _format_region_weather(region: dict, data: dict) -> dict:
+    """Extract current conditions and 24-hour forecast summary for one region."""
+    current = data.get("current", {})
+    hourly = data.get("hourly", {})
+    times = hourly.get("time", [])
+    start = next((i for i, value in enumerate(times) if value >= current.get("time", "")), 0)
+    end = min(start + 24, len(times))
+    precip = hourly.get("precipitation", [])[start:end]
+    probabilities = hourly.get("precipitation_probability", [])[start:end]
+    moisture = hourly.get("soil_moisture_0_to_7cm", [])[start:end]
+    return {
+        "region": region,
+        "source": "Open-Meteo forecast models",
+        "source_url": "https://open-meteo.com/en/docs",
+        "updated_at": current.get("time"),
+        "timezone": data.get("timezone", "Asia/Kolkata"),
+        "current": current,
+        "outlook": [
+            {
+                "time": times[start + i],
+                "precipitation_mm": precip[i],
+                "precipitation_probability": probabilities[i] if i < len(probabilities) else None,
+                "soil_moisture": moisture[i] if i < len(moisture) else None,
+            }
+            for i in range(len(precip))
+        ],
+        "next_24h_rain_mm": round(sum(value or 0 for value in precip), 1),
+        "max_rain_probability": max((value or 0 for value in probabilities), default=0),
+        "model_note": "Model-derived weather estimates for the selected city, not a landslide probability or warning.",
+    }
+
+
 @app.get("/api/weather/regions")
 def weather_regions():
     """Return the monitored Northeast India reference locations."""
@@ -68,33 +100,7 @@ async def all_regional_weather():
 
     payload = response.json()
     locations = payload if isinstance(payload, list) else [payload]
-    results = []
-    for region, data in zip(REGIONS, locations):
-        current = data.get("current", {})
-        hourly = data.get("hourly", {})
-        times = hourly.get("time", [])
-        start = next((i for i, value in enumerate(times) if value >= current.get("time", "")), 0)
-        end = min(start + 24, len(times))
-        precip = hourly.get("precipitation", [])[start:end]
-        probabilities = hourly.get("precipitation_probability", [])[start:end]
-        moisture = hourly.get("soil_moisture_0_to_7cm", [])[start:end]
-        results.append({
-            "region": region,
-            "source": "Open-Meteo forecast models",
-            "source_url": "https://open-meteo.com/en/docs",
-            "updated_at": current.get("time"),
-            "timezone": data.get("timezone", "Asia/Kolkata"),
-            "current": current,
-            "outlook": [
-                {"time": times[start + i], "precipitation_mm": precip[i],
-                 "precipitation_probability": probabilities[i] if i < len(probabilities) else None,
-                 "soil_moisture": moisture[i] if i < len(moisture) else None}
-                for i in range(len(precip))
-            ],
-            "next_24h_rain_mm": round(sum(value or 0 for value in precip), 1),
-            "max_rain_probability": max((value or 0 for value in probabilities), default=0),
-            "model_note": "Model-derived weather estimates for the selected city, not a landslide probability or warning.",
-        })
+    results = [_format_region_weather(region, data) for region, data in zip(REGIONS, locations)]
     return {"regions": results, "source": "Open-Meteo forecast models", "fetched_at": results[0]["updated_at"] if results else None}
 
 
@@ -120,33 +126,7 @@ async def regional_weather(region_id: str):
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail="Weather provider is temporarily unavailable.") from exc
 
-    data = response.json()
-    current = data.get("current", {})
-    hourly = data.get("hourly", {})
-    times = hourly.get("time", [])
-    # Forecast includes the current hour; show the next 24 values for a compact outlook.
-    start = next((i for i, value in enumerate(times) if value >= current.get("time", "")), 0)
-    end = min(start + 24, len(times))
-    precip = hourly.get("precipitation", [])[start:end]
-    probabilities = hourly.get("precipitation_probability", [])[start:end]
-    moisture = hourly.get("soil_moisture_0_to_7cm", [])[start:end]
-    return {
-        "region": region,
-        "source": "Open-Meteo forecast models",
-        "source_url": "https://open-meteo.com/en/docs",
-        "updated_at": current.get("time"),
-        "timezone": data.get("timezone", "Asia/Kolkata"),
-        "current": current,
-        "outlook": [
-            {"time": times[start + i], "precipitation_mm": precip[i],
-             "precipitation_probability": probabilities[i] if i < len(probabilities) else None,
-             "soil_moisture": moisture[i] if i < len(moisture) else None}
-            for i in range(len(precip))
-        ],
-        "next_24h_rain_mm": round(sum(value or 0 for value in precip), 1),
-        "max_rain_probability": max((value or 0 for value in probabilities), default=0),
-        "model_note": "Model-derived weather estimates for the selected city, not a landslide probability or warning.",
-    }
+    return _format_region_weather(region, response.json())
 
 
 @app.get("/api/health")

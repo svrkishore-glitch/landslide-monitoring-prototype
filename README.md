@@ -55,6 +55,19 @@ The project does **not** implement the full SIH requirements. It has no validate
 
 MongoDB and Express are not used. No API key is required for the weather dashboard. The satellite model is optional and runs locally when installed.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    UI["React + Leaflet Dashboard (frontend)"] -->|"/api/weather, /api/sample-landslides"| API["FastAPI Backend (backend)"]
+    UI -.->|"Fallback if backend is offline"| OM["Open-Meteo Forecast API"]
+    API -->|"Forecast request"| OM
+    API -->|"/api/model/* (optional)"| LLAMA["Local llama.cpp Server (127.0.0.1:8080)"]
+```
+
+- **Weather path:** The React frontend queries `/api/weather` through the Vite proxy; if the local API is not running, `frontend/src/api.js` falls back directly to Open-Meteo's public endpoint.
+- **Optional model path:** `/api/model/status` probes the local `llama.cpp` server with a short timeout and keeps the upload form disabled when offline.
+
 ## Run locally
 
 ### Prerequisites
@@ -105,6 +118,24 @@ llama serve -hf Sciamlab/LFM2.5-VL-450M-landslide-GGUF:Q8_0 --port 8080
 The first launch downloads the model files (about 612 MB). The analysis form requires **seven aligned Sentinel-2 composites from the same scene and date**: RGB, SWIR, NIR, NDMI, NDVI, BSI and TCT Wetness, plus scene metadata. Ordinary photographs or a single satellite image are not valid substitutes. The backend sends these images only to the local server at `127.0.0.1:8080`.
 
 The model and example dataset are based on Italian-region examples. They are useful for exploring the interface, but they do not demonstrate accuracy in Northeast India. Review [data sources and licensing](docs/DATA_SOURCES.md) before using or redistributing model or dataset materials.
+
+### 4. Run automated tests
+
+**Backend (fixed-fixture API tests, mocked upstream weather and model server):**
+
+```powershell
+cd backend
+python -m unittest discover -s tests -v
+```
+
+**Frontend (lint, unit tests, and production build):**
+
+```powershell
+cd frontend
+npm run lint
+node --test src/api.test.mjs
+npm run build
+```
 
 ## Data and interpretation
 
